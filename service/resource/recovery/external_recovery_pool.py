@@ -102,6 +102,9 @@ def external_pool_enabled() -> bool:
     """
     if os.environ.get("OUTLOOK_EXTERNAL_RECOVERY", "1") == "0":
         return False
+    if recovery_backend() == "mailhub":
+        from service.resource.recovery import mailhub_recovery
+        return mailhub_recovery.mailhub_configured()
     if recovery_backend() == "cf_domain":
         from service.resource.recovery import cf_domain_mail
         return cf_domain_mail.cf_configured()

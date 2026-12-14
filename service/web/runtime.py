@@ -1085,13 +1085,19 @@ def _startup_log() -> None:
         )
     except Exception as exc:  # noqa: BLE001
         logger.exception("SQLite 初始化失败: %s", exc)
-    if cf_domain_mail.cf_domain_backend_active() and cf_domain_mail.cf_configured():
+    if ext_recovery_pool.recovery_backend() == "mailhub":
+        from service.resource.recovery import mailhub_recovery
+        if mailhub_recovery.mailhub_configured():
+            logging.getLogger(__name__).info(
+                "proofs 收码后端: 邮箱管家 %s", mailhub_recovery.mailhub_url()
+            )
+    elif cf_domain_mail.cf_domain_backend_active() and cf_domain_mail.cf_configured():
         logging.getLogger(__name__).info(
             "proofs 收码后端: CF 域名 %s", cf_domain_mail.load_config().domain
         )
     elif not ext_recovery_pool.external_pool_enabled():
         logging.getLogger(__name__).warning(
-            "恢复邮箱未配置：请设置 OUTLOOK_RECOVERY_BACKEND=cf_domain（your-cf-domain.com）"
+            "恢复邮箱未配置：请设置 OUTLOOK_RECOVERY_BACKEND=mailhub（邮箱管家）或 cf_domain"
             "或 OUTLOOK_EXTERNAL_RECOVERY_POOL_FILE + OUTLOOK_RECOVERY_IMAP_HOST"
         )
     _reconcile_stale_jobs_on_startup()

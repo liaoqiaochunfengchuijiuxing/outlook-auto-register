@@ -76,8 +76,10 @@ _MS_KEYWORDS = (
 # ---------------------------------------------------------------------------
 
 def recovery_backend() -> str:
-    """proofs 恢复邮箱收码后端：``imap``（默认）或 ``cf_domain``。"""
+    """proofs 恢复邮箱收码后端：``imap``（默认）、``cf_domain`` 或 ``mailhub``（邮箱管家）。"""
     raw = os.environ.get("OUTLOOK_RECOVERY_BACKEND", "imap").strip().lower()
+    if raw in ("mailhub", "capalayer", "mailbox_manager"):
+        return "mailhub"
     if raw in ("cf", "cfdomain", "cf_domain", "cfworker", "catchall", "catch_all"):
         return "cf_domain"
     return "imap"

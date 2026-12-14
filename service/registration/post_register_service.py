@@ -474,6 +474,11 @@ def satisfy_proofs_with_external(
     add_canary = add_form["fields"].get("canary", "")
     referer = resp.url or add_action
 
+    if ext_pool.recovery_backend() == "mailhub":
+        return _satisfy_proofs_mailhub(
+            http, add_action=add_action, add_canary=add_canary, referer=referer,
+            max_accounts=max_accounts, country=country,
+        )
     if ext_pool.recovery_backend() == "cf_domain":
         return _satisfy_proofs_cf_domain(
             http, add_action=add_action, add_canary=add_canary, referer=referer,
@@ -483,6 +488,55 @@ def satisfy_proofs_with_external(
         http, add_action=add_action, add_canary=add_canary, referer=referer,
         max_accounts=max_accounts, country=country,
     )
+
+
+def _satisfy_proofs_mailhub(
+    http: OutlookHttpSession,
+    *,
+    add_action: str,
+    add_canary: str,
+    referer: str,
+    max_accounts: int,
+    country: str,
+) -> Optional[tuple[requests.Response, dict[str, str]]]:
+    """自建邮箱管家（MailHub / capalayer-mail）恢复邮箱后端：按需开箱 + /api/wait 长轮询提码。"""
+    from service.resource.recovery import mailhub_recovery
+
+    try:
+        client = mailhub_recovery.MailHubRecoveryClient()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("邮箱管家恢复邮箱后端初始化失败：%s", exc)
+        return None
+
+    placeholder = mailhub_recovery.recovery_placeholder()
+    for _i in range(max(1, max_accounts)):
+        try:
+            address = client.allocate_address()
+        except Exception as exc:  # noqa: BLE001
+            logger.error("邮箱管家开箱分配恢复地址失败：%s", exc)
+            return None
+        logger.info("proofs 外部恢复邮箱(邮箱管家)：分配 %s", address)
+        client.drain_stale(address)
+
+        def _read(addr=address):
+            return client.read_security_code(addr, timeout=150)
+
+        r_next = _do_proof_round(
+            http, add_action=add_action, add_canary=add_canary, referer=referer,
+            recovery_email=address, country=country, read_code=_read,
+            log_label=address, tag="afterproof_mailhub",
+        )
+        if r_next is not None:
+            meta = {
+                "proofs_method": "mailhub_recovery",
+                "recovery_email": address,
+                "recovery_password": placeholder,
+                "proofs_satisfied": "true",
+            }
+            logger.info("proofs 外部恢复邮箱(邮箱管家)绑定成功 → %s", address)
+            return r_next, meta
+    logger.error("邮箱管家恢复邮箱后端未能满足 proofs")
+    return None
 
 
 def _satisfy_proofs_imap(
